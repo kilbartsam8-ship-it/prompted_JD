@@ -26,7 +26,7 @@ class JdFileLoader:
                 raise ValueError(f"Unsupported file type: {file_type}")
             
         except Exception as e:
-            text = f"__READ_ERRor__: {str(e)}"
+            text = f"__READ_ERROR__: {str(e)}"
 
         return ParsedJdFile(
             text=text.strip()
