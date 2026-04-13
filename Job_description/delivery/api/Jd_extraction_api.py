@@ -6,6 +6,7 @@ from pathlib import Path
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
+import uvicorn
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 if str(PROJECT_ROOT) not in sys.path:
@@ -69,7 +70,7 @@ async def health() -> dict:
 @app.post("/jd/extract/path")
 async def jd_extract_by_path(body: JdExtractBody):
     try:
-        result = await service.extract_full(body.file_path, body.file_type)
+        result = await service.extract_json(body.file_path, body.file_type)
     except HTTPException as exc:
         return error_response(str(exc.detail), exc.status_code, {"user_id": body.user_id})
     except JdExtractionError as exc:
@@ -109,7 +110,7 @@ async def jd_extract_by_file(
         resolved_file_type = (
             file_type or saved.suffix.replace(".", "") or "pdf"
         ).lower()
-        result = await service.extract_full(str(saved), resolved_file_type)
+        result = await service.extract_json(str(saved), resolved_file_type)
     except HTTPException as exc:
         return error_response(str(exc.detail), exc.status_code, {"user_id": user_id})
     except JdExtractionError as exc:
@@ -131,3 +132,5 @@ async def jd_extract_by_file(
         200,
         data,
     )
+if __name__ == "__main__":
+    uvicorn.run("Jd_extraction_api:app", host="0.0.0.0", port=5000, reload=True)

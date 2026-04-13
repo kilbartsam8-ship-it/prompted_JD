@@ -4,6 +4,8 @@ import sys
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
+from typing import Literal
+
 from pydantic import BaseModel, Field, model_validator
 from redis import Redis
 
@@ -51,8 +53,16 @@ service = JdChatbotService(
 class ChatbotRequestBody(BaseModel):
     user_id: str = Field(..., description="User identifier")
     Jd_json: dict | None = Field(default=None, description="Current Jd JSON object")
+    missing_fields: list[str] | None = Field(
+        default=None,
+        description="Ordered list of missing fields to ask",
+    )
     answer: str | None = Field(default=None, description="Answer for current missing field")
-
+    question: str | None = Field(default=None, description="Question to ask (optional override)")
+    assistant: Literal["user", "ai"] | None = Field(
+        default=None,
+        description="Message origin for question/answer: 'user' or 'ai'",
+    )
     @model_validator(mode="after")
     def _ensure_payload(self):
         if self.Jd_json is None and self.answer is None:
@@ -64,7 +74,11 @@ class ChatbotRequestBody(BaseModel):
 async def health() -> dict:
     return success_response("Health check successful.", 200, {"status": "ok"})
 
-def _state_payload(state, question: str | None = None) -> dict:
+def _state_payload(
+        state,
+        question: str | None = None,
+        assistant: Literal["user", "ai"] | None = None,
+) -> dict:
     payload = {
         "user_id": state.user_id,
         "current_field": state.current_field,
@@ -73,12 +87,13 @@ def _state_payload(state, question: str | None = None) -> dict:
     }
     if question is not None:
         payload["question"] = question
+        payload["assistant"] = assistant or "ai"
     return payload
 
 
 def _completed_payload(state) -> dict:
     payload = _state_payload(state)
-    payload["Jd"] = state.Jd.data
+    payload["Jd"] = state.Jd_data.data
     return payload
 
 
@@ -97,22 +112,26 @@ def _store_history(user_id: str, entry_type: str, payload: dict) -> None:
 async def chatbot(body: ChatbotRequestBody):
     user_id = body.user_id
     try:
+        question_override = body.question.strip() if body.question else None
+        if question_override == "":
+            question_override = None
+
         if body.Jd_json is not None:
-            missing_fields = body.Jd_json.get("missing_fields", [])
-            state = service.start_or_Jd(user_id, body.Jd_json, missing_fields)
+            missing_fields = body.missing_fields or body.Jd_json.get("missing_fields", [])
+            state = service.start_or_resume_chat(user_id, body.Jd_json, missing_fields)
         else:
             state = store.get(user_id)
             if not state:
                 raise HTTPException(status_code=404, detail="No active chatbot session for this user.")
 
-        if body.answer is not None:
-            if state.current_field:
-                _store_history(
-                    user_id,
-                    "answer",
-                    {"field": state.current_field, "answer": body.answer},
-                )
+        if question_override is not None:
+            _store_history(
+                user_id,
+                "question",
+                {"field": state.current_field, "question": question_override, "assistant": body.assistant or "ai"},
+            )
 
+        if body.answer is not None:
             try:
                 result = await service.handle_user_input(state, body.answer)
             except Exception as exc:
@@ -120,37 +139,47 @@ async def chatbot(body: ChatbotRequestBody):
                     status_code=500, detail=f"Failed to process chatbot answer: {exc}"
                 ) from exc
 
-            if isinstance(result, str):
+            if result.get("status") == "invalid":
                 _store_history(
                     user_id,
                     "question",
-                    {"field": state.current_field, "question": result},
+                    {"field": result.get("field") or state.current_field, "question": result["question"], "assistant": "ai"},
                 )
-                payload = _state_payload(state, question=result)
+                payload = _state_payload(state, question=result["question"], assistant="ai")
                 return success_response(
                     "Chatbot response generated successfully.",
                     200,
-                    {"user_id": user_id, "result": payload},
+                    {"result": payload},
                 )
 
-            if result.get("status") == "completed":
-                payload = _completed_payload(state)
-                return success_response(
-                    "Chatbot session completed successfully.",
-                    200,
-                    {"user_id": user_id, "result": payload},
+            if result.get("status") == "error":
+                raise HTTPException(status_code=400, detail=result.get("message") or "Invalid request.")
+
+            if result.get("status") in {"next", "completed"}:
+                _store_history(
+                    user_id,
+                    "answer",
+                    {"field": result.get("field") or state.current_field, "answer": body.answer, "assistant": "user"},
                 )
+
+                if result.get("status") == "completed":
+                    payload = _completed_payload(state)
+                    return success_response(
+                        "Chatbot session completed successfully.",
+                        200,
+                        {"result": payload},
+                    )
 
         if state.completed or not state.pending_fields:
             payload = _completed_payload(state)
             return success_response(
                 "Chatbot session completed successfully.",
                 200,
-                {"user_id": user_id, "result": payload},
+                {"result": payload},
             )
 
         try:
-            question = await service.next_question(state)
+            question = question_override or await service.next_question(state)
         except Exception as exc:
             raise HTTPException(
                 status_code=500, detail=f"Failed to generate chatbot question: {exc}"
@@ -161,27 +190,27 @@ async def chatbot(body: ChatbotRequestBody):
             return success_response(
                 "Chatbot session completed successfully.",
                 200,
-                {"user_id": user_id, "result": payload},
+                {"result": payload},
             )
 
         _store_history(
             user_id,
             "question",
-            {"field": state.current_field, "question": question},
+            {"field": state.current_field, "question": question, "assistant": "ai"},
         )
-        payload = _state_payload(state, question=question)
+        payload = _state_payload(state, question=question, assistant="ai")
         return success_response(
             "Chatbot response generated successfully.",
             200,
-            {"user_id": user_id, "result": payload},
+            {"result": payload},
         )
     except HTTPException as exc:
-        return error_response(str(exc.detail), exc.status_code, {"user_id": user_id})
+        return error_response(str(exc.detail), exc.status_code, {"result": {"user_id": user_id}})
     except Exception as exc:
         return error_response(
             str(exc) or "Unexpected error occurred.",
             500,
-            {"user_id": user_id},
+            {"result": {"user_id": user_id}},
         )
 
 
@@ -197,7 +226,7 @@ async def chatbot_session(user_id: str):
             "current_field": state.current_field,
             "missing_fields": list(state.pending_fields),
             "completed": state.completed,
-            "Jd": state.Jd.data,
+            "Jd": state.Jd_data.data,
         }
         return success_response(
             "Chatbot session fetched successfully.",
@@ -205,12 +234,12 @@ async def chatbot_session(user_id: str):
             {"user_id": user_id, "result": payload},
         )
     except HTTPException as exc:
-        return error_response(str(exc.detail), exc.status_code, {"user_id": user_id})
+        return error_response(str(exc.detail), exc.status_code, {"result": {"user_id": user_id}})
     except Exception as exc:
         return error_response(
             str(exc) or "Unexpected error occurred.",
             500,
-            {"user_id": user_id},
+            {"result": {"user_id": user_id}},
         )
 
 
@@ -221,15 +250,15 @@ async def chatbot_reset(user_id: str):
         return success_response(
             "Chatbot session deleted successfully.",
             200,
-            {"user_id": user_id},
+            {"result": {"user_id": user_id}},
         )
     except HTTPException as exc:
-        return error_response(str(exc.detail), exc.status_code, {"user_id": user_id})
+        return error_response(str(exc.detail), exc.status_code, {"result": {"user_id": user_id}})
     except Exception as exc:
         return error_response(
             str(exc) or "Unexpected error occurred.",
             500,
-            {"user_id": user_id},
+            {"result": {"user_id": user_id}},
         )
 
 # if __name__ == "__main__":

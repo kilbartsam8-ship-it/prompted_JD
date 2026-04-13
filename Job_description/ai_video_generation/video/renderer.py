@@ -1,5 +1,5 @@
 import subprocess
-from Job_description.ai_video_generation.exception import VideoRenderError
+from Job_description.ai_video_generation.exception import VideoRenderingError
 
 
 class VideoRenderer:
@@ -36,9 +36,9 @@ class VideoRenderer:
             subprocess.run(cmd, check=True, capture_output=True, text=True)
         except subprocess.CalledProcessError as e:
             stderr_tail = (e.stderr or "").strip()[-1200:]
-            raise VideoRenderError(
+            raise VideoRenderingError(
                 f"ffmpeg failed with exit code {e.returncode}. "
                 f"Command: {' '.join(cmd)}\n\nffmpeg stderr:\n{stderr_tail}"
             )
         except Exception as e:
-            raise VideoRenderError(str(e))
+            raise VideoRenderingError(str(e))

@@ -70,10 +70,10 @@ def _load_Jd_json_from_upload(upload: UploadFile) -> dict:
     try:
         payload = json.loads(raw.decode("utf-8"))
     except Exception as exc:
-        raise HTTPException(status_code=400, detail=f"Invalid resume JSON file: {exc}") from exc
+        raise HTTPException(status_code=400, detail=f"Invalid jd JSON file: {exc}") from exc
 
     if not isinstance(payload, dict):
-        raise HTTPException(status_code=400, detail="resume_json file must contain a JSON object.")
+        raise HTTPException(status_code=400, detail="jd_json file must contain a JSON object.")
 
     return payload
 
@@ -81,16 +81,16 @@ def _load_Jd_json_from_upload(upload: UploadFile) -> dict:
 def _load_Jd_json_from_path(Jd_json_path: str) -> dict:
     path = Path(Jd_json_path)
     if not path.exists() or not path.is_file():
-        raise HTTPException(status_code=400, detail=f"resume_json_path not found: {Jd_json_path}")
+        raise HTTPException(status_code=400, detail=f"jd_json_path not found: {Jd_json_path}")
 
     try:
         with path.open("r", encoding="utf-8") as f:
             payload = json.load(f)
     except Exception as exc:
-        raise HTTPException(status_code=400, detail=f"Invalid resume JSON file: {exc}") from exc
+        raise HTTPException(status_code=400, detail=f"Invalid jd JSON file: {exc}") from exc
 
     if not isinstance(payload, dict):
-        raise HTTPException(status_code=400, detail="resume_json file must contain a JSON object.")
+        raise HTTPException(status_code=400, detail="jd_json file must contain a JSON object.")
 
     return payload
 

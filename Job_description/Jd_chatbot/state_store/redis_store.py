@@ -1,6 +1,6 @@
 import json
 from redis import Redis
-from Job_description.Jd_chatbot.models import ChatState
+from Job_description.Jd_chatbot.models import ChatState, JdData
 from .base import StateStore
 
 class RedisStateStore(StateStore):
@@ -15,7 +15,7 @@ class RedisStateStore(StateStore):
         payload = json.loads(raw)
         return ChatState(
             user_id=user_id,
-            Jd_data=payload["Jd_data"],
+            Jd_data=JdData(payload["Jd_data"]),
             pending_fields=payload["pending_fields"],
             current_field=payload.get("current_field"),
             completed=payload.get("completed", False)

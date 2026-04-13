@@ -6,7 +6,7 @@ from typing import Literal, Optional
 from langchain_core.messages import HumanMessage, SystemMessage
 from pydantic import BaseModel, Field
 
-from Job_description.ai_video_generation.exception import ScriptGenerationError
+from Job_description.ai_video_generation.exception import scriptGenerationError
 
 
 class IntroScriptResponse(BaseModel):
@@ -36,7 +36,7 @@ class IntroScriptGenerator:
             try:
                 from langchain_groq import ChatGroq
             except Exception as e:
-                raise ScriptGenerationError(
+                raise scriptGenerationError(
                     "Provider 'groq' dependencies failed to import. "
                     "Check langchain/transformers/torch compatibility in this environment."
                 ) from e
@@ -50,7 +50,7 @@ class IntroScriptGenerator:
             try:
                 from langchain_openai import ChatOpenAI
             except ImportError as e:
-                raise ScriptGenerationError(
+                raise scriptGenerationError(
                     "Provider 'openai' requires 'langchain-openai'. Install it first."
                 ) from e
             return ChatOpenAI(
@@ -64,7 +64,7 @@ class IntroScriptGenerator:
             try:
                 from langchain_anthropic import ChatAnthropic
             except ImportError as e:
-                raise ScriptGenerationError(
+                raise scriptGenerationError(
                     "Provider 'anthropic' requires 'langchain-anthropic'. Install it first."
                 ) from e
             return ChatAnthropic(
@@ -73,7 +73,7 @@ class IntroScriptGenerator:
                 temperature=self.temperature,
             )
 
-        raise ScriptGenerationError(
+        raise scriptGenerationError(
             f"Unsupported provider '{self.provider}'. Use groq, openai, or anthropic."
         )
 
@@ -108,7 +108,7 @@ class IntroScriptGenerator:
             response.script = self._normalize_script(response.script)
             return response
         except Exception as e:
-            raise ScriptGenerationError(str(e))
+            raise scriptGenerationError(str(e))
 
     async def agenerate_text(self, Jd_json: dict) -> str:
         response = await self.agenerate_structured(Jd_json)

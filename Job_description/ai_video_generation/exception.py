@@ -31,4 +31,10 @@ class ModerationError(AIVideoError):
     def __init__(self, message: str = "Content failed moderation."):
         self.message = message
         super().__init__(self.message)
+
+class ModerationRejectionError(ModerationError):
+    """Exception raised when content is explicitly rejected by moderation."""
+    def __init__(self, message: str = "Content rejected by moderation."):
+        self.message = message
+        super().__init__(self.message)
         

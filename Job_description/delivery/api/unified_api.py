@@ -11,6 +11,9 @@ from Job_description.delivery.api.Jd_extraction_api import app as Jd_extraction_
 from Job_description.delivery.api.video_validation_api import app as video_validation_app
 from Job_description.delivery.api.ai_video_generation_api import app as ai_video_generation_app
 from Job_description.delivery.api.chatbot_routes import app as chatbot_app
+from Job_description.delivery.api.generate_jd.generate_jd_chatbot_api import (
+    app as generate_jd_chatbot_app,
+)
 from Job_description.delivery.api.response_utils import (
     register_exception_handlers,
     success_response,
@@ -24,6 +27,7 @@ app.include_router(Jd_extraction_app.router, prefix="/jd-api", tags=["jd"])
 app.include_router(video_validation_app.router, prefix="/video-api", tags=["video"])
 app.include_router(ai_video_generation_app.router, prefix="/ai-video-api", tags=["ai-video"])
 app.include_router(chatbot_app.router, prefix="/chatbot-api", tags=["chatbot"])
+app.include_router(generate_jd_chatbot_app.router, prefix="/generate-jd-api", tags=["generate-jd"])
 
 
 @app.get("/health")

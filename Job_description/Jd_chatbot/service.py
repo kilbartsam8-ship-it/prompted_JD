@@ -19,7 +19,7 @@ class JdChatbotService:
     def start_or_resume_chat(
             self,
             user_id: str,
-            jd_json: str,
+            jd_json: dict,
             missing_fields: list[str]
     ) -> ChatState:
         
@@ -54,33 +54,42 @@ class JdChatbotService:
 
     async def handle_user_input(
             self,
-            state: Chatestate,
+            state: ChatState,
             user_input: str
     ) -> dict | str:
         if not state.current_field:
-            return "No active field to update. Please request the next question."
+            return {
+                "status": "error",
+                "message": "No active field to update. Please request the next question.",
+            }
         
         is_clean, sanitized = self.sanitizer.sanitize(user_input)
         if not is_clean:
-            return sanitized
+            return {"status": "error", "message": sanitized}
+
+        field = state.current_field
         
         if sanitized.lower() == "skip":
-            state.jd_data.data[state.current_field] = None
+            state.Jd_data.data[field] = None
 
         else:
             validate_prompt = JdPromptBuilder.validate_answer(
-                state.current_field, sanitized
+                field, sanitized
             )
             verdict_raw = await self.llm.generate(validate_prompt)
             verdict = ChatValidationOutput.parse_raw_text(verdict_raw)
 
             if verdict.verdict != "YES":
                 raw = await self.llm.generate(
-                    JdPromptBuilder.reask_question(state.current_field)
+                    JdPromptBuilder.reask_question(field)
                 )
-                return ChatQuestionOutput.parse_raw_text(raw).question
+                return {
+                    "status": "invalid",
+                    "field": field,
+                    "question": ChatQuestionOutput.parse_raw_text(raw).question,
+                }
             
-            state.jd_data.data[state.current_field] = sanitized
+            state.Jd_data.data[field] = sanitized
 
         
         state.pending_fields.pop(0)
@@ -94,7 +103,8 @@ class JdChatbotService:
         if state.completed:
             return {
                 "status": "completed",
-                "resume": state.jd_data.data
+                "field": field,
+                "resume": state.Jd_data.data
             }
         
-        return {"status": "next"}
+        return {"status": "next", "field": field}
